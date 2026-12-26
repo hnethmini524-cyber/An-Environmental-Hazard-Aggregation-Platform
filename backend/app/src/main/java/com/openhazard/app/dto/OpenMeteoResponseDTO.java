@@ -1,5 +1,7 @@
 package com.openhazard.app.dto;
 
+import java.util.List;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
@@ -11,6 +13,7 @@ public class OpenMeteoResponseDTO {
     private CurrentUnits currentUnits;
     private CurrentData current;
     private CurrentAirQuality currentAirQuality;
+    private HourlyWeather hourly;
 
     @Data
     public static class CurrentUnits {
@@ -47,5 +50,15 @@ public class OpenMeteoResponseDTO {
 
         @JsonProperty("pm2_5")
         private Double pm25;
+    }
+    
+    @Data
+    public static class HourlyWeather {
+        private List<String> time;
+
+        @JsonProperty("temperature_2m")
+        private List<Double> temperature2m;
+
+        private List<Double> precipitation;
     }
 }

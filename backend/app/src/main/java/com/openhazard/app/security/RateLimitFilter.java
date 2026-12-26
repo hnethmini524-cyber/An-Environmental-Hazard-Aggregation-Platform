@@ -1,0 +1,87 @@
+package com.openhazard.app.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.time.Duration;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class RateLimitFilter extends OncePerRequestFilter {
+
+    private static final int GENERAL_LIMIT_PER_MINUTE = 30;
+    private static final int EXPLORE_LIMIT_PER_MINUTE = 10;
+    private static final Duration WINDOW = Duration.ofMinutes(1);
+
+    private final StringRedisTemplate redisTemplate;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String method = request.getMethod();
+        return "OPTIONS".equalsIgnoreCase(method)
+                || !path.startsWith("/api/")
+                || path.endsWith("/alerts/stream");
+    }
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
+
+        String path = request.getRequestURI();
+        boolean isExplore = path.contains("/locations/explore");
+        int limit = isExplore ? EXPLORE_LIMIT_PER_MINUTE : GENERAL_LIMIT_PER_MINUTE;
+        String bucket = isExplore ? "explore" : "general";
+
+        String clientIp = extractClientIp(request);
+        String key = "ratelimit:" + bucket + ":" + clientIp;
+
+        try {
+            Long count = redisTemplate.opsForValue().increment(key);
+            if (count != null && count == 1L) {
+                redisTemplate.expire(key, WINDOW);
+            }
+
+            if (count != null && count > limit) {
+                Long ttlSeconds = redisTemplate.getExpire(key);
+                long retryAfter = (ttlSeconds != null && ttlSeconds > 0) ? ttlSeconds : WINDOW.toSeconds();
+
+                log.warn("Rate limit exceeded for IP: {} on bucket: {} ({}/{})", clientIp, bucket, count, limit);
+
+                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+                response.setHeader("Retry-After", String.valueOf(retryAfter));
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                response.getWriter().write("""
+                        {"status":429,"error":"Too Many Requests","message":"Too many requests. Please wait %d seconds before trying again."}
+                        """.formatted(retryAfter));
+                return;
+            }
+        } catch (Exception ex) {
+            // Fail open: do not block legitimate users if Redis is temporarily unavailable
+            log.warn("Rate limiter skipped due to Redis error: {}", ex.getMessage());
+        }
+
+        filterChain.doFilter(request, response);
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            return forwardedFor.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+}

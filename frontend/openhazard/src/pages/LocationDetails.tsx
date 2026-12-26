@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../api/client';
 import type { LocationDetail } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
 import { AiAdvisoryCard } from '../components/AiAdvisoryCard';
+import { ErrorBanner } from '../components/ErrorBanner';
+import { formatRelativeTime, formatShortTime } from '../utils/timeUtils';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { ArrowLeft, Thermometer, Droplets, CloudRain } from 'lucide-react';
 
@@ -15,56 +17,65 @@ export const LocationDetails: React.FC = () => {
 
   const [data, setData] = useState<LocationDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchLocation = useCallback(() => {
     if (!name) return;
 
     setLoading(true);
+    setError(null);
 
-    if (latParam && lonParam) {
-      const lat = parseFloat(latParam);
-      const lon = parseFloat(lonParam);
-      apiClient
-        .exploreLocation(name, lat, lon)
-        .then((res) => {
-          setData(res);
-          setLoading(false);
-        })
-        .catch((err) => {
-          console.error('Error exploring location:', err);
-          setLoading(false);
-        });
-    } else {
-      // Fallback: Fetch DB-seeded hub details
-      apiClient
-        .getLocationDetails(name)
-        .then((res) => {
-          setData(res);
-          setLoading(false);
-        })
-        .catch((err) => {
-          console.error('Error loading location details:', err);
-          setLoading(false);
-        });
-    }
+    const request =
+      latParam && lonParam
+        ? apiClient.exploreLocation(name, parseFloat(latParam), parseFloat(lonParam))
+        : apiClient.getLocationDetails(name);
+
+    request
+      .then((res) => setData(res))
+      .catch(() => {
+        setError('Live telemetry temporarily unavailable — please retry in a moment.');
+      })
+      .finally(() => setLoading(false));
   }, [name, latParam, lonParam]);
 
-  if (loading || !data) {
+  useEffect(() => {
+    fetchLocation();
+  }, [fetchLocation]);
+
+  if (loading) {
     return <div className="p-8 text-center text-slate-500">Loading location environmental telemetry...</div>;
   }
 
-  const rec = data.currentRecord;
+  if (error || !data) {
+    return (
+      <div className="space-y-4">
+        <Link
+          to="/map"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Map
+        </Link>
+        <ErrorBanner
+          message={error ?? 'Unable to load telemetry for this location.'}
+          onRetry={fetchLocation}
+        />
+      </div>
+    );
+  }
 
-  // Format historical trend data points for Recharts (empty array if exploring new area)
+  const rec = data.currentRecord;
   const chartData = (data.history || []).map((h) => ({
-    time: new Date(h.recordedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: formatShortTime(h.recordedAt),
     temp: h.temperatureCelsius,
     rainfall: h.rainfallMmPerHour,
   }));
 
   return (
     <div className="space-y-6">
-      <Link to="/map" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900">
+      <Link
+        to="/map"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+      >
         <ArrowLeft className="w-4 h-4" /> Back to Map
       </Link>
 
@@ -81,9 +92,16 @@ export const LocationDetails: React.FC = () => {
           </div>
           <p className="text-sm text-slate-500">{data.district} • Sri Lanka</p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-500">Overall Risk:</span>
-          <RiskBadge level={rec.overallRisk} />
+
+        <div className="flex flex-col items-start sm:items-end gap-1.5">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs text-slate-500">Overall Risk:</span>
+            <RiskBadge level={rec.overallRisk} />
+          </div>
+          <p className="text-xs text-slate-500">
+            Last updated: {formatShortTime(rec.recordedAt)} ({formatRelativeTime(rec.recordedAt)})
+            {!latParam && ' · Auto-refreshes every 15m'}
+          </p>
         </div>
       </div>
 
@@ -97,7 +115,7 @@ export const LocationDetails: React.FC = () => {
             <RiskBadge level={rec.heatRisk} />
           </div>
           <p className="text-2xl font-black text-slate-900">{rec.temperatureCelsius ?? '--'}°C</p>
-          <p className="text-xs text-slate-400">Humidity: {rec.humidityPercentage ?? '--'}%</p>
+          <p className="text-xs text-slate-500">Humidity: {rec.humidityPercentage ?? '--'}%</p>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-2">
@@ -124,23 +142,44 @@ export const LocationDetails: React.FC = () => {
       {/* AI Safety Advisory Card */}
       <AiAdvisoryCard location={data} />
 
-      {/* Historical Trend Chart (Only renders if history data exists) */}
-      {chartData.length > 0 && (
-        <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+      {/* Historical Trend Chart */}
+      <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-bold text-slate-800 text-lg">24-Hour Temperature Trend</h2>
+          <span className="text-xs font-medium text-slate-500">
+            {chartData.length} snapshot{chartData.length === 1 ? '' : 's'} recorded
+          </span>
+        </div>
+
+        {chartData.length < 2 ? (
+            <div className="h-56 w-full rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-col items-center justify-center text-center px-6">
+              <p className="text-sm font-semibold text-slate-700">
+                {latParam ? 'Live on-demand snapshot' : 'Building 24-hour trend'}
+              </p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md">
+                {chartData.length === 1
+                  ? `Latest reading: ${chartData[0].temp ?? '--'}°C at ${chartData[0].time}. ${
+                      latParam
+                        ? 'Historical 24-hour trends are only recorded for the 10 primary monitored hubs.'
+                        : 'Check back as 15-minute snapshots accumulate to view the full trend line.'
+                    }`
+                  : 'Waiting for initial telemetry snapshots to accumulate.'}
+              </p>
+            </div>
+          ) : (
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="time" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} domain={['dataMin - 2', 'dataMax + 2']} />
+                <XAxis dataKey="time" stroke="#64748b" fontSize={12} />
+                <YAxis stroke="#64748b" fontSize={12} domain={['dataMin - 2', 'dataMax + 2']} />
                 <Tooltip />
                 <Line type="monotone" dataKey="temp" stroke="#ef4444" strokeWidth={3} dot={{ r: 4 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

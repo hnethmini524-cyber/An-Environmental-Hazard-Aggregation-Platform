@@ -20,6 +20,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 @Service
 @RequiredArgsConstructor
@@ -77,13 +79,18 @@ public class EnvironmentalService {
         EnvironmentalRecordDTO currentRecord = mapNormalizedToRecordDTO(normalized, riskResult);
         SafetyAdvisoryDTO aiAdvisory = advisoryService.generateAdvisory(name, currentRecord);
 
+        List<EnvironmentalRecordDTO> history = rawMeteo
+                .map(this::mapHourlyToHistory)
+                .filter(list -> !list.isEmpty())
+                .orElseGet(() -> List.of(currentRecord));
+
         return LocationDetailDTO.builder()
                 .name(name)
                 .district("Explored Area")
                 .latitude(latitude)
                 .longitude(longitude)
                 .currentRecord(currentRecord)
-                .history(List.of(currentRecord))
+                .history(history)
                 .aiAdvisory(aiAdvisory)
                 .build();
     }
@@ -176,5 +183,32 @@ public class EnvironmentalService {
                 .overallRisk(risk.getOverallRisk())
                 .recordedAt(data.getTimestamp())
                 .build();
+    }
+    
+    private List<EnvironmentalRecordDTO> mapHourlyToHistory(OpenMeteoResponseDTO response) {
+        List<EnvironmentalRecordDTO> history = new ArrayList<>();
+        OpenMeteoResponseDTO.HourlyWeather hourly = response.getHourly();
+
+        if (hourly == null || hourly.getTime() == null || hourly.getTemperature2m() == null) {
+            return history;
+        }
+
+        int count = Math.min(hourly.getTime().size(), hourly.getTemperature2m().size());
+        ZoneId colomboZone = ZoneId.of("Asia/Colombo");
+
+        for (int i = 0; i < count; i++) {
+            LocalDateTime localTime = LocalDateTime.parse(hourly.getTime().get(i));
+            Double rainfall = (hourly.getPrecipitation() != null && i < hourly.getPrecipitation().size())
+                    ? hourly.getPrecipitation().get(i)
+                    : null;
+
+            history.add(EnvironmentalRecordDTO.builder()
+                    .recordedAt(localTime.atZone(colomboZone).toInstant())
+                    .temperatureCelsius(hourly.getTemperature2m().get(i))
+                    .rainfallMmPerHour(rainfall)
+                    .build());
+        }
+
+        return history;
     }
 }

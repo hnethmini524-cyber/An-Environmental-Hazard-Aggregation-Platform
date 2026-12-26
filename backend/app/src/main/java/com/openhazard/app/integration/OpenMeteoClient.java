@@ -16,6 +16,10 @@ public class OpenMeteoClient {
 
     private final RestClient weatherClient;
     private final RestClient airQualityClient;
+    private static final BigDecimal MIN_LAT = BigDecimal.valueOf(-90);
+    private static final BigDecimal MAX_LAT = BigDecimal.valueOf(90);
+    private static final BigDecimal MIN_LON = BigDecimal.valueOf(-180);
+    private static final BigDecimal MAX_LON = BigDecimal.valueOf(180);
 
     public OpenMeteoClient(RestClient.Builder restClientBuilder) {
         this.weatherClient = restClientBuilder
@@ -29,6 +33,12 @@ public class OpenMeteoClient {
 
     public Optional<OpenMeteoResponseDTO> fetchCurrentWeather(BigDecimal latitude, BigDecimal longitude) {
         OpenMeteoResponseDTO weatherResponse = null;
+        if (latitude == null || longitude == null
+                || latitude.compareTo(MIN_LAT) < 0 || latitude.compareTo(MAX_LAT) > 0
+                || longitude.compareTo(MIN_LON) < 0 || longitude.compareTo(MAX_LON) > 0) {
+            log.warn("Rejected invalid coordinates for Open-Meteo call: lat={}, lon={}", latitude, longitude);
+            return Optional.empty();
+        }
 
         try {
             // Fetch Weather Data (Temperature, Humidity, Precipitation)
@@ -38,6 +48,9 @@ public class OpenMeteoClient {
                             .queryParam("latitude", latitude)
                             .queryParam("longitude", longitude)
                             .queryParam("current", "temperature_2m,relative_humidity_2m,precipitation")
+                            .queryParam("hourly", "temperature_2m,precipitation")
+                            .queryParam("past_hours", 24)
+                            .queryParam("forecast_hours", 0)
                             .queryParam("timezone", "Asia/Colombo")
                             .build())
                     .retrieve()

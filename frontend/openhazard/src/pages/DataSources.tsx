@@ -27,10 +27,10 @@ export const DataSources: React.FC = () => {
             </div>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Real-time weather metrics (temperature, humidity, precipitation) and atmospheric pollutants (PM2.5, PM10, NO2) are ingested via Open-Meteo REST APIs. Monitored hubs are updated on a 15-minute cron schedule.
+            Weather metrics (temperature, humidity, precipitation) and atmospheric pollutants (PM2.5, US AQI) are fetched via Open-Meteo REST APIs. Monitored hubs are updated on a 15-minute cron schedule.
           </p>
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-            <span>Latency: ~120ms</span>
+            <span>Sync Interval: Every 15m</span>
             <span className="font-semibold text-emerald-600">Active Pipeline</span>
           </div>
         </div>

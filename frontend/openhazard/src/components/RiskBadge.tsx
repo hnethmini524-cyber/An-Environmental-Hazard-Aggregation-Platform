@@ -10,7 +10,7 @@ export const RiskBadge: React.FC<Props> = ({ level }) => {
     LOW: 'bg-green-100 text-green-800 border-green-300',
     MODERATE: 'bg-yellow-100 text-yellow-800 border-yellow-300',
     HIGH: 'bg-red-100 text-red-800 border-red-300',
-    CRITICAL: 'bg-purple-100 text-purple-800 border-purple-300',
+    CRITICAL: 'bg-rose-100 text-rose-800 border-rose-300',
   };
 
   return (
