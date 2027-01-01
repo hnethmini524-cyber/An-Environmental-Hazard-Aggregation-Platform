@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import com.openhazard.app.dto.LocationDetailDTO;
 import com.openhazard.app.dto.LocationOverviewDTO;
 import com.openhazard.app.service.EnvironmentalService;
+import com.openhazard.app.service.LocationDataOrchestrationService;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,6 +27,7 @@ public class LocationController {
     private static final String LOCATION_NAME_REGEX = "^[\\p{L}0-9 ,.'-]+$";
 
     private final EnvironmentalService environmentalService;
+    private final LocationDataOrchestrationService locationDataOrchestrationService;
 
     @GetMapping
     public List<LocationOverviewDTO> getAllLocationsOverview() {
@@ -36,10 +38,15 @@ public class LocationController {
     public ResponseEntity<LocationDetailDTO> getLocationDetails(
             @PathVariable
             @NotBlank(message = "Location name is required")
-            @Size(min = 2, max = 80, message = "Location name must be between 2 and 80 characters")
-            @Pattern(regexp = LOCATION_NAME_REGEX, message = "Location name contains invalid characters")
+            @Size(min = 2, max = 80,
+                    message = "Location name must be between 2 and 80 characters")
+            @Pattern(regexp = LOCATION_NAME_REGEX,
+                    message = "Location name contains invalid characters")
             String name) {
-        return ResponseEntity.ok(environmentalService.getLocationDetails(name.trim()));
+
+        return ResponseEntity.ok(
+                locationDataOrchestrationService.getLocationDetails(name.trim())
+        );
     }
 
     @GetMapping("/explore")

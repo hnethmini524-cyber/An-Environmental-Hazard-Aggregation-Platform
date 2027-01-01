@@ -2,13 +2,13 @@ package com.openhazard.app.service;
 
 import com.openhazard.app.dto.EnvironmentalRecordDTO;
 import com.openhazard.app.dto.SafetyAdvisoryDTO;
+import com.openhazard.app.worker.AdvisoryPromptBuilder;
+import com.openhazard.app.worker.AdvisoryResponseParser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
-
-import java.util.Arrays;
 import java.util.List;
 
 @Service
@@ -17,90 +17,76 @@ import java.util.List;
 public class AdvisoryService {
 
     private final ChatClient.Builder chatClientBuilder;
+    private final AdvisoryPromptBuilder promptBuilder;
+    private final AdvisoryResponseParser responseParser;
 
-    @Cacheable(value = "safety-advisories", key = "#locationName")
-    public SafetyAdvisoryDTO generateAdvisory(String locationName, EnvironmentalRecordDTO record) {
-        log.info("Generating GenAI Safety Advisory for location: {}", locationName);
+    @Cacheable(
+        value = "safety-advisories",
+        key = """
+            #locationName + ':' +
+            #record.recordedAt + ':' +
+            #record.temperatureCelsius + ':' +
+            #record.humidityPercentage + ':' +
+            #record.aqiValue + ':' +
+            #record.rainfallMmPerHour + ':' +
+            #record.riverLevelMeters + ':' +
+            #record.heatRisk + ':' +
+            #record.airQualityRisk + ':' +
+            #record.floodRisk + ':' +
+            #record.overallRisk
+            """
+    )
+    public SafetyAdvisoryDTO generateAdvisory(
+            String locationName,
+            EnvironmentalRecordDTO record) {
 
-        ChatClient chatClient = chatClientBuilder.build();
-
-        String prompt = String.format("""
-            You are an emergency environmental hazard response AI for Sri Lanka.
-            Analyze the following weather & risk metrics for location '%s':
-            - Temperature: %s °C
-            - Humidity: %s %%
-            - Air Quality (AQI): %s
-            - Rainfall: %s mm/hr
-            - Overall Risk Level: %s
-            - Heat Risk: %s
-            - Air Quality Risk: %s
-            - Flood Risk: %s
-
-            Provide concise, highly actionable public safety guidance.
-            Format your response STRICTLY as follows:
-            HEADLINE: [One sentence summary]
-            ACTIONS: [3 bullet points separated by pipe '|' symbol]
-            
-            Example output format:
-            HEADLINE: Severe rainfall in Ratnapura increases immediate localized flash flood risks.
-            ACTIONS: Avoid crossing low-lying river paths near Kalu Ganga.|Prepare emergency power supplies and move valuable items to higher ground.|Stay tuned to local disaster management alerts for evacuation notices.
-            """,
-            locationName,
-            record.getTemperatureCelsius() != null ? record.getTemperatureCelsius() : "N/A",
-            record.getHumidityPercentage() != null ? record.getHumidityPercentage() : "N/A",
-            record.getAqiValue() != null ? record.getAqiValue() : "N/A",
-            record.getRainfallMmPerHour() != null ? record.getRainfallMmPerHour() : "N/A",
-            record.getOverallRisk(),
-            record.getHeatRisk(),
-            record.getAirQualityRisk(),
-            record.getFloodRisk()
-        );
+        log.info("Generating GenAI safety advisory for location: {}", locationName);
 
         try {
-            String response = chatClient.prompt().user(prompt).call().content();
-            return parseLlmResponse(locationName, response);
+            String prompt = promptBuilder.buildPrompt(locationName, record);
+
+            ChatClient chatClient = chatClientBuilder.build();
+
+            String response = chatClient.prompt()
+                    .user(prompt)
+                    .call()
+                    .content();
+
+            return responseParser.parse(locationName, response);
+
         } catch (Exception e) {
-            log.error("Failed to generate GenAI advisory for {}. Falling back to default advisory. Cause: {}", locationName, e.getMessage());
+
+            log.error(
+                    "Failed to generate GenAI advisory for {}. Using fallback. Cause: {}",
+                    locationName,
+                    e.getMessage(),
+                    e
+            );
+
             return fallbackAdvisory(locationName, record);
         }
     }
 
-    private SafetyAdvisoryDTO parseLlmResponse(String locationName, String rawLlmOutput) {
-        String headline = "Environmental conditions monitored in " + locationName + ".";
-        List<String> actions = List.of(
-            "Monitor local weather forecasts for updates.",
-            "Stay hydrated and avoid peak sun exposure.",
-            "Follow instructions from local disaster management authorities."
-        );
+    private SafetyAdvisoryDTO fallbackAdvisory(
+            String locationName,
+            EnvironmentalRecordDTO record) {
 
-        String[] lines = rawLlmOutput.split("\n");
-        for (String line : lines) {
-            if (line.startsWith("HEADLINE:")) {
-                headline = line.replace("HEADLINE:", "").trim();
-            } else if (line.startsWith("ACTIONS:")) {
-                String actionsRaw = line.replace("ACTIONS:", "").trim();
-                actions = Arrays.stream(actionsRaw.split("\\|"))
-                        .map(String::trim)
-                        .filter(s -> !s.isEmpty())
-                        .toList();
-            }
-        }
+        String riskLevel = record.getOverallRisk() != null
+                ? record.getOverallRisk().toString()
+                : "UNKNOWN";
 
         return SafetyAdvisoryDTO.builder()
                 .locationName(locationName)
-                .summaryHeadline(headline)
-                .keyActionSteps(actions)
-                .build();
-    }
-
-    private SafetyAdvisoryDTO fallbackAdvisory(String locationName, EnvironmentalRecordDTO record) {
-        return SafetyAdvisoryDTO.builder()
-                .locationName(locationName)
-                .summaryHeadline(String.format("Standard monitoring active for %s. Overall Risk: %s.", locationName, record.getOverallRisk()))
+                .summaryHeadline(
+                        "AI advisory is temporarily unavailable for "
+                                + locationName
+                                + ". Current recorded risk level: "
+                                + riskLevel
+                )
                 .keyActionSteps(List.of(
-                        "Stay hydrated during warm afternoon hours.",
-                        "Check local road conditions before heavy travel.",
-                        "Follow guidance from Sri Lanka Disaster Management Centre (DMC)."
+                        "Follow official safety instructions from the Sri Lanka Disaster Management Centre.",
+                        "Check local environmental conditions before making travel or safety decisions.",
+                        "Do not rely on this unavailable AI advisory for emergency decisions."
                 ))
                 .build();
     }

@@ -1,4 +1,4 @@
-export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
+export type RiskLevel = 'UNKNOWN' | 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
 export type HazardType = 'HEAT' | 'AIR_QUALITY' | 'FLOOD' | 'RAINFALL' | 'OVERALL';
 
 export interface LocationOverview {
@@ -11,7 +11,7 @@ export interface LocationOverview {
   heatRisk: RiskLevel;
   airQualityRisk: RiskLevel;
   floodRisk: RiskLevel;
-  updatedAt: string;
+  updatedAt: string | null;
 }
 
 export interface EnvironmentalRecord {
@@ -24,7 +24,7 @@ export interface EnvironmentalRecord {
   airQualityRisk: RiskLevel;
   floodRisk: RiskLevel;
   overallRisk: RiskLevel;
-  recordedAt: string;
+  recordedAt: string | null;
 }
 
 export interface LocationDetail {

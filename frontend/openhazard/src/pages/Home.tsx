@@ -29,23 +29,40 @@ export const Home: React.FC = () => {
     fetchLocations();
   }, [fetchLocations]);
 
-  const { highCount, modCount, lowCount, latestUpdate } = useMemo(() => {
+  const { highCount, modCount, lowCount, unknownCount, latestUpdate } =
+  useMemo(() => {
     let high = 0;
     let mod = 0;
     let low = 0;
+    let unknown = 0;
     let newest: string | undefined;
 
     for (const loc of locations) {
-      if (loc.overallRisk === 'HIGH' || loc.overallRisk === 'CRITICAL') high++;
-      else if (loc.overallRisk === 'MODERATE') mod++;
-      else low++;
+      if (loc.overallRisk === 'HIGH' || loc.overallRisk === 'CRITICAL') {
+        high++;
+      } else if (loc.overallRisk === 'MODERATE') {
+        mod++;
+      } else if (loc.overallRisk === 'LOW') {
+        low++;
+      } else if (loc.overallRisk === 'UNKNOWN') {
+        unknown++;
+      }
 
-      if (loc.updatedAt && (!newest || new Date(loc.updatedAt) > new Date(newest))) {
+      if (
+        loc.updatedAt &&
+        (!newest || new Date(loc.updatedAt) > new Date(newest))
+      ) {
         newest = loc.updatedAt;
       }
     }
 
-    return { highCount: high, modCount: mod, lowCount: low, latestUpdate: newest };
+    return {
+      highCount: high,
+      modCount: mod,
+      lowCount: low,
+      unknownCount: unknown,
+      latestUpdate: newest,
+    };
   }, [locations]);
 
   return (
@@ -113,7 +130,7 @@ export const Home: React.FC = () => {
             <h2 className="font-bold text-slate-800">Monitored Locations Overview</h2>
             {!loading && latestUpdate && (
               <p className="text-xs text-slate-500 mt-0.5">
-                Last updated: {formatShortTime(latestUpdate)} (auto-refreshes every 15m)
+                Last updated: {formatShortTime(latestUpdate)} (Updates when the page is refreshed)
               </p>
             )}
           </div>

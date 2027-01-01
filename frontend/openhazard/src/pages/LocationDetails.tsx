@@ -64,11 +64,30 @@ export const LocationDetails: React.FC = () => {
   }
 
   const rec = data.currentRecord;
-  const chartData = (data.history || []).map((h) => ({
-    time: formatShortTime(h.recordedAt),
-    temp: h.temperatureCelsius,
-    rainfall: h.rainfallMmPerHour,
-  }));
+  const historyItems = (data.history || []).filter((h) => h.recordedAt !== null);
+  const lastHistory = historyItems[historyItems.length - 1];
+
+  const shouldAppendCurrent =
+    rec.recordedAt !== null &&
+    rec.temperatureCelsius != null &&
+    (!lastHistory?.recordedAt || new Date(rec.recordedAt) > new Date(lastHistory.recordedAt));
+
+  const chartData = [
+    ...historyItems.map((h) => ({
+      time: formatShortTime(h.recordedAt!),
+      temp: h.temperatureCelsius,
+      rainfall: h.rainfallMmPerHour,
+    })),
+    ...(shouldAppendCurrent
+      ? [
+          {
+            time: formatShortTime(rec.recordedAt!),
+            temp: rec.temperatureCelsius,
+            rainfall: rec.rainfallMmPerHour,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-6">
@@ -99,8 +118,16 @@ export const LocationDetails: React.FC = () => {
             <RiskBadge level={rec.overallRisk} />
           </div>
           <p className="text-xs text-slate-500">
-            Last updated: {formatShortTime(rec.recordedAt)} ({formatRelativeTime(rec.recordedAt)})
-            {!latParam && ' · Auto-refreshes every 15m'}
+            {rec.recordedAt ? (
+              <>
+                Last updated: {formatShortTime(rec.recordedAt)} (
+                {formatRelativeTime(rec.recordedAt)})
+              </>
+            ) : (
+              'Environmental data currently unavailable'
+            )}
+
+            {!latParam && rec.recordedAt && ' · Updates when the page is refreshed'}
           </p>
         </div>
       </div>
@@ -114,8 +141,18 @@ export const LocationDetails: React.FC = () => {
             </span>
             <RiskBadge level={rec.heatRisk} />
           </div>
-          <p className="text-2xl font-black text-slate-900">{rec.temperatureCelsius ?? '--'}°C</p>
-          <p className="text-xs text-slate-500">Humidity: {rec.humidityPercentage ?? '--'}%</p>
+          <p className="text-2xl font-black text-slate-900">
+            {rec.temperatureCelsius != null
+              ? `${rec.temperatureCelsius}°C`
+              : 'Unavailable'}
+          </p>
+
+          <p className="text-xs text-slate-500">
+            Humidity:{' '}
+            {rec.humidityPercentage != null
+              ? `${rec.humidityPercentage}%`
+              : 'Unavailable'}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-2">
@@ -131,11 +168,14 @@ export const LocationDetails: React.FC = () => {
         <div className="bg-white p-5 rounded-xl border border-slate-200 space-y-2">
           <div className="flex justify-between items-center">
             <span className="text-xs font-bold text-slate-500 uppercase flex items-center gap-1">
-              <CloudRain className="w-4 h-4 text-indigo-500" /> Flood & Rainfall
+              <CloudRain className="w-4 h-4 text-indigo-500" /> Rainfall
             </span>
-            <RiskBadge level={rec.floodRisk} />
           </div>
-          <p className="text-2xl font-black text-slate-900">{rec.rainfallMmPerHour ?? 0} mm/hr</p>
+          <p className="text-2xl font-black text-slate-900">
+            {rec.rainfallMmPerHour != null
+              ? `${rec.rainfallMmPerHour} mm/hr`
+              : 'Unavailable'}
+          </p>
         </div>
       </div>
 
@@ -171,7 +211,7 @@ export const LocationDetails: React.FC = () => {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="time" stroke="#64748b" fontSize={12} />
+                <XAxis dataKey="time" stroke="#64748b" fontSize={12} padding={{ left: 12, right: 12 }}/>
                 <YAxis stroke="#64748b" fontSize={12} domain={['dataMin - 2', 'dataMax + 2']} />
                 <Tooltip />
                 <Line type="monotone" dataKey="temp" stroke="#ef4444" strokeWidth={3} dot={{ r: 4 }} />

@@ -3,6 +3,7 @@ package com.openhazard.app.controller;
 import com.openhazard.app.dto.AlertDTO;
 import com.openhazard.app.entities.Alert;
 import com.openhazard.app.repository.AlertRepository;
+import com.openhazard.app.service.AlertQueryService;
 import com.openhazard.app.service.SseAlertService;
 
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ import java.util.List;
 public class AlertController {
 
     private final SseAlertService sseAlertService;
-    private final AlertRepository alertRepository;
+    private final AlertQueryService alertQueryService;
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribeToAlerts() {
@@ -28,21 +29,7 @@ public class AlertController {
     }
 
     @GetMapping
-    @Transactional(readOnly = true)
     public ResponseEntity<List<AlertDTO>> getRecentAlerts() {
-        List<Alert> recentAlerts = alertRepository.findTop50ByOrderByCreatedAtDesc();
-        
-        List<AlertDTO> alerts = recentAlerts.stream()
-                .map(a -> AlertDTO.builder()
-                        .id(a.getId())
-                        .locationName(a.getLocation().getName())
-                        .hazardType(a.getHazardType())
-                        .severity(a.getSeverity())
-                        .message(a.getMessage())
-                        .createdAt(a.getCreatedAt())
-                        .build())
-                .toList();
-
-        return ResponseEntity.ok(alerts);
+        return ResponseEntity.ok(alertQueryService.getRecentAlerts());
     }
 }

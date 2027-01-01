@@ -17,6 +17,7 @@ const HAZARD_CONFIG: Record<HazardType, { title: string; icon: React.ReactNode }
 };
 
 const SEVERITY_ICON_STYLES: Record<RiskLevel, string> = {
+  UNKNOWN: 'bg-slate-50 border-slate-200 text-slate-500',
   CRITICAL: 'bg-rose-50 border-rose-200 text-rose-600',
   HIGH: 'bg-orange-50 border-orange-200 text-orange-600',
   MODERATE: 'bg-yellow-50 border-yellow-200 text-yellow-600',
@@ -131,7 +132,7 @@ export const Alerts: React.FC = () => {
             <div className="p-6 flex items-center gap-3 bg-emerald-50/70 text-emerald-800 text-sm">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>
-                No active hazard alerts right now. All monitored locations are within normal or moderate thresholds.
+                No active hazard alerts right now. Check the monitored locations overview for current environmental data availability.
               </span>
             </div>
           ) : (

@@ -8,6 +8,35 @@ const http = axios.create({
   timeout: 10000,
 });
 
+// Stores GET requests that are currently in progress.
+const inFlightRequests = new Map<string, Promise<unknown>>();
+
+function getDeduplicated<T>(
+  key: string,
+  request: () => Promise<T>
+): Promise<T> {
+  const existingRequest = inFlightRequests.get(key);
+
+  if (existingRequest) {
+    return existingRequest as Promise<T>;
+  }
+
+  const newRequest = request();
+
+  inFlightRequests.set(key, newRequest);
+
+  // Remove the request after either success or failure.
+  const cleanup = () => {
+    if (inFlightRequests.get(key) === newRequest) {
+      inFlightRequests.delete(key);
+    }
+  };
+
+  newRequest.then(cleanup, cleanup);
+
+  return newRequest;
+}
+
 http.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -25,27 +54,51 @@ http.interceptors.response.use(
 );
 
 export const apiClient = {
-  getLocations: async (): Promise<LocationOverview[]> => {
-    const response = await http.get('/locations');
-    return response.data;
-  },
+  getLocations: (): Promise<LocationOverview[]> =>
+    getDeduplicated('GET:/locations', async () => {
+      const response = await http.get<LocationOverview[]>('/locations');
+      return response.data;
+    }),
 
-  getLocationDetails: async (name: string): Promise<LocationDetail> => {
-    const response = await http.get(`/locations/${encodeURIComponent(name.trim())}`);
-    return response.data;
-  },
+  getLocationDetails: (name: string): Promise<LocationDetail> => {
+    const normalizedName = name.trim();
+    const key = `GET:/locations/${encodeURIComponent(normalizedName)}`;
 
-  exploreLocation: async (name: string, latitude: number, longitude: number): Promise<LocationDetail> => {
-    const response = await http.get('/locations/explore', {
-      params: { name: name.trim(), latitude, longitude },
+    return getDeduplicated(key, async () => {
+      const response = await http.get<LocationDetail>(
+        `/locations/${encodeURIComponent(normalizedName)}`
+      );
+
+      return response.data;
     });
-    return response.data;
   },
 
-  getAlerts: async (): Promise<AlertItem[]> => {
-    const response = await http.get('/alerts');
-    return response.data;
+  exploreLocation: (
+    name: string,
+    latitude: number,
+    longitude: number
+  ): Promise<LocationDetail> => {
+    const normalizedName = name.trim();
+    const key = `GET:/locations/explore:${normalizedName}:${latitude}:${longitude}`;
+
+    return getDeduplicated(key, async () => {
+      const response = await http.get<LocationDetail>('/locations/explore', {
+        params: {
+          name: normalizedName,
+          latitude,
+          longitude,
+        },
+      });
+
+      return response.data;
+    });
   },
+
+  getAlerts: (): Promise<AlertItem[]> =>
+    getDeduplicated('GET:/alerts', async () => {
+      const response = await http.get<AlertItem[]>('/alerts');
+      return response.data;
+    }),
 
   subscribeToLiveAlerts: (onAlertReceived: (alert: AlertItem) => void): EventSource => {
     const eventSource = new EventSource(`${API_BASE_URL}/alerts/stream`);

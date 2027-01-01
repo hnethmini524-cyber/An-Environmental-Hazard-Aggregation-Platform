@@ -17,6 +17,7 @@ interface GeocodeResult {
 // Color-coded pin markers
 const createCustomMarkerIcon = (risk: RiskLevel) => {
   const colors: Record<RiskLevel, string> = {
+    UNKNOWN: 'bg-slate-50 border-slate-200 text-slate-500',
     LOW: '#22c55e',
     MODERATE: '#eab308',
     HIGH: '#ef4444',

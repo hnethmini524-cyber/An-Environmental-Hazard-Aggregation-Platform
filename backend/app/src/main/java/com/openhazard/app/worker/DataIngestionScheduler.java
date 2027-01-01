@@ -2,6 +2,7 @@ package com.openhazard.app.worker;
 
 import com.openhazard.app.entities.Location;
 import com.openhazard.app.repository.LocationRepository;
+import com.openhazard.app.service.EnvironmentalIngestionService;
 import com.openhazard.app.service.EnvironmentalService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,24 +20,53 @@ import java.util.List;
 @Slf4j
 public class DataIngestionScheduler {
 
+    private static final long INGESTION_INTERVAL_MS = 900_000L;
+
     private final LocationRepository locationRepository;
-    private final EnvironmentalService environmentalService;
+    private final EnvironmentalIngestionService ingestionService;
 
-    // Runs scheduled ingestion every 15 minutes
-    @Scheduled(fixedRate = 900000)
+    // Wait 15 minutes after the previous cycle finishes.
+    @Scheduled(fixedDelay = INGESTION_INTERVAL_MS)
     public void scheduleEnvironmentalDataIngestion() {
+
         log.info("Starting scheduled environmental data ingestion cycle...");
-        List<Location> activeLocations = locationRepository.findByIsActiveTrueAndIsMonitoredTrue();
 
-        // Parallelized stream processing to prevent external API timeouts from blocking ingestion
-        activeLocations.parallelStream().forEach(location -> {
+        List<Location> activeLocations =
+                locationRepository.findByIsActiveTrueAndIsMonitoredTrue();
+
+        if (activeLocations.isEmpty()) {
+            log.info("No active monitored locations found. Skipping ingestion.");
+            return;
+        }
+
+        int successfulAttempts = 0;
+        int failedAttempts = 0;
+
+        // Process locations sequentially to avoid overwhelming Open-Meteo.
+        for (Location location : activeLocations) {
             try {
-                environmentalService.fetchAndIngestLocationData(location);
-            } catch (Exception e) {
-                log.error("Failed ingestion cycle for location: {}. Cause: {}", location.getName(), e.getMessage());
-            }
-        });
+                log.info("Starting ingestion for location: {}", location.getName());
 
-        log.info("Ingestion cycle complete for {} locations.", activeLocations.size());
+                ingestionService.fetchAndIngestLocationData(location);
+
+                successfulAttempts++;
+
+            } catch (Exception ex) {
+                failedAttempts++;
+
+                log.error(
+                        "Ingestion failed for location: {}",
+                        location.getName(),
+                        ex
+                );
+            }
+        }
+
+        log.info(
+                "Ingestion cycle completed. Total locations: {}, successful attempts: {}, failed attempts: {}",
+                activeLocations.size(),
+                successfulAttempts,
+                failedAttempts
+        );
     }
 }

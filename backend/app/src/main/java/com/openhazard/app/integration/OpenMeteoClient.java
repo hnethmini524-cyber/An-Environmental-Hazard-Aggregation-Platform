@@ -2,6 +2,9 @@ package com.openhazard.app.integration;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.openhazard.app.dto.OpenMeteoResponseDTO;
+import com.openhazard.app.worker.EnvironmentalDataProvider;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.RestClientException;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -12,7 +15,7 @@ import java.util.Optional;
 
 @Component
 @Slf4j
-public class OpenMeteoClient {
+public class OpenMeteoClient implements EnvironmentalDataProvider {
 
     private final RestClient weatherClient;
     private final RestClient airQualityClient;
@@ -56,9 +59,26 @@ public class OpenMeteoClient {
                     .retrieve()
                     .body(OpenMeteoResponseDTO.class);
 
-        } catch (Exception ex) {
-            log.error("Failed to fetch weather data from Open-Meteo for lat: {}, lon: {}. Cause: {}", 
-                    latitude, longitude, ex.getMessage());
+        } catch (RestClientResponseException ex) {
+
+            log.warn(
+                    "Weather API returned HTTP {} for coordinates ({}, {}).",
+                    ex.getStatusCode().value(),
+                    latitude,
+                    longitude
+            );
+
+            return Optional.empty();
+
+        } catch (RestClientException ex) {
+
+            log.error(
+                    "Weather API communication failure for coordinates ({}, {}).",
+                    latitude,
+                    longitude,
+                    ex
+            );
+
             return Optional.empty();
         }
 
@@ -83,9 +103,23 @@ public class OpenMeteoClient {
 
                 weatherResponse.setCurrentAirQuality(airQuality);
             }
-        } catch (Exception ex) {
-            log.warn("Failed to fetch air quality data for lat: {}, lon: {}. Continuing with weather data only. Cause: {}", 
-                    latitude, longitude, ex.getMessage());
+        } catch (RestClientResponseException ex) {
+
+            log.warn(
+                    "Air quality API returned HTTP {} for coordinates ({}, {}). Continuing with weather data.",
+                    ex.getStatusCode().value(),
+                    latitude,
+                    longitude
+            );
+
+        } catch (RestClientException ex) {
+
+            log.warn(
+                    "Air quality API communication failure for coordinates ({}, {}). Continuing with weather data.",
+                    latitude,
+                    longitude,
+                    ex
+            );
         }
 
         return Optional.ofNullable(weatherResponse);

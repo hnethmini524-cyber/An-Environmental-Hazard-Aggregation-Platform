@@ -43,11 +43,11 @@ export const DataSources: React.FC = () => {
             </div>
             <div>
               <h2 className="font-bold text-slate-900 text-lg">AI Advisory Engine</h2>
-              <p className="text-xs text-slate-500">Groq LLM (Llama 3.3 70B Versatile)</p>
+              <p className="text-xs text-slate-500">Groq Cloud (openai/gpt-oss-20b)</p>
             </div>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Live environmental risk metrics are formatted and processed by Groq Cloud's Llama 3.3 model. The AI synthesizes actionable safety guidelines tailored to Sri Lankan climatic conditions and caches responses in Redis.
+            Live environmental risk metrics are processed via Groq Cloud's <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">openai/gpt-oss-20b</code> model to generate concise safety guidelines tailored to Sri Lankan conditions, with deterministic fallbacks when the API is unavailable.
           </p>
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
             <span>Provider: Groq Cloud API</span>
@@ -67,10 +67,10 @@ export const DataSources: React.FC = () => {
             </div>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Evaluates raw metrics against NWS Heat Index formulas, US EPA AQI standards, and WMO precipitation thresholds to output tiered risk levels (<code className="text-xs bg-slate-100 px-1 py-0.5 rounded">LOW</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">MODERATE</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">HIGH</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">CRITICAL</code>).
+            Evaluates raw metrics against NWS Heat Index formulas (aligned with Sri Lanka Met Dept advisory bands) and US EPA AQI standards to output tiered risk levels (<code className="text-xs bg-slate-100 px-1 py-0.5 rounded">LOW</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">MODERATE</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">HIGH</code>, <code className="text-xs bg-slate-100 px-1 py-0.5 rounded">CRITICAL</code>,<code className="text-xs bg-slate-100 px-1 py-0.5 rounded">UNKNOWN</code>).
           </p>
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-            <span>Standards: NWS / EPA / WMO</span>
+            <span>Standards: NWS / SL Met / US EPA</span>
             <span className="font-semibold text-purple-600">Deterministic Engine</span>
           </div>
         </div>
